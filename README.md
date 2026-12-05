@@ -48,4 +48,4 @@ Each scroll has 3 golden light spheres, 2 story scrolls and up to 3 red seals (f
 | `bunny-model.js` | Rigged bunny GLB, base64-embedded |
 | `bgm1–3.mp3` | Background music (loudness-normalised) |
 | `assets/xingxing-rigged.glb` | The same rigged model as a plain GLB, for Blender |
-| `tools/blender/` | bpy scripts used to decimate, align, rig, animate and export the Meshy model |
+| `tools/blender/` | bpy scripts used to decimate, align, rig, animate, export the Meshy model and remove its whiskers |
