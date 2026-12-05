@@ -88,7 +88,7 @@ button.pri{background:var(--ink);color:var(--paper)}
   <div class="rows">
     <div class="g"><b>張開手掌</b>手移到鏡頭畫面左／右側，杏杏往左／右跑；放中間就停下</div>
     <div class="g"><b>握拳</b>跳躍。握拳時手的位置仍決定方向，可以邊跑邊跳</div>
-    <div class="g"><b>伸出食指揮筆</b>（落筆時時間變慢）橫線＝墨藤橋、斜線＝斜坡、由下往上快劃＝超級跳、畫圈＝護身墨圈、之字形閃電＝墨雷劈倒全畫面敵人</div>
+    <div class="g"><b>伸出食指揮筆</b>（落筆時時間變慢；<b style="display:inline">收起食指＝落墨成形</b>，張開手掌＝取消，筆尖旁會預告這一筆會變成什麼）橫線＝墨藤橋、斜線＝斜坡、由下往上快劃＝超級跳、畫圈＝護身墨圈、之字形閃電＝墨雷劈倒全畫面敵人</div>
     <div class="g"><b>剪刀手揮劍</b>比出食指＋中指，劃過繩子就斬斷：放下吊橋、打落關著光點的吊籠；劃過敵人直接斬倒</div>
     <div class="g"><b>OK 手勢抓石</b>拇指食指捏合、其他手指張開，就能抓起石塊搬到別處，疊起來當墊腳石</div>
     <div class="g"><b>手掌快速一揮</b>往左或右用力一揮＝衝刺，撞碎有裂痕的岩牆、撞飛敵人</div>
@@ -379,6 +379,7 @@ const sfx = {
   hurt:()=>beep(196,0.3,'sawtooth',0.07,98), stomp:()=>beep(160,0.15,'square',0.08,70),
   vine:()=>beep(523,0.3,'triangle',0.08,784), bounce:()=>beep(262,0.3,'sine',0.14,659),
   win:()=>[523,587,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.24,'triangle',0.12),i*140)),
+  seal:()=>{ beep(140,0.12,'square',0.09,90); setTimeout(()=>beep(620,0.18,'triangle',0.07,880),60); },
   dash:()=>beep(700,0.16,'sawtooth',0.06,180), slash:()=>beep(1300,0.08,'triangle',0.06,500), cut:()=>beep(320,0.14,'square',0.07,110),
   grab:()=>beep(330,0.08,'sine',0.09,520), crash:()=>beep(150,0.3,'square',0.1,45), thunder:()=>{ beep(95,0.6,'sawtooth',0.16,38); beep(1500,0.1,'square',0.05,300); },
 };
@@ -682,6 +683,7 @@ addEventListener('keydown', e => {
   if(['ArrowLeft','ArrowRight','ArrowUp',' '].includes(e.key)||e.code==='Space') e.preventDefault();
   if(!keys[e.code] && (e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW')) jumpEdge=true;
   keys[e.code]=true;
+  if(e.code==='Escape' && stroke){ cancelStroke(); return; }
   if((e.code==='KeyP'||e.code==='Escape') && $('msg').hidden && $('start').hidden){ paused=!paused; hint(paused?'暫停中（按 P 繼續）':'繼續！'); if(curBgm) fadeTo(curBgm,paused?0.15:0.5); }
   if(e.code==='ShiftLeft'||e.code==='ShiftRight') requestDash((keys.ArrowRight||keys.KeyD)?1:(keys.ArrowLeft||keys.KeyA)?-1:P.face);
   if(e.code==='KeyX' && !e.repeat) toggleTool();
@@ -740,27 +742,32 @@ function releaseGrab(){ if(!grab) return; const r=grab.r; r.held=false; r.vy=0;
   for(let k=0;k<4;k++) for(const s of L.solids) if(s!==r && !s.off && !s.held && overlap(r.x+0.05,r.y,r.w-0.1,r.h,s)) r.y=s.y+s.h;
   grab=null; sfx.grab(); }
 function addStroke(p){ if(!stroke) return; const l=stroke.pts[stroke.pts.length-1]; if(Math.hypot(p.x-l.x,p.y-l.y)>3){ const q={...p,t:performance.now()}; stroke.pts.push(q); if(stroke.mode==='blade') bladeSeg(l,q); } }
-function endStroke(){
-  if(!stroke) return; const pts=stroke.pts, mode=stroke.mode; stroke=null; strokeFade=1; lastStroke=pts; lastMode=mode;
-  if(mode==='blade'){ if(pts.length>2) ink_=Math.max(0,ink_-1); return; }
-  if(pts.length<3) return;
+function strokeKind(pts){
+  if(pts.length<3) return 'short';
   let len=0; for(let i=1;i<pts.length;i++) len+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
-  if(len<30) return;
+  if(len<30) return 'short';
   const a=pts[0], z=pts[pts.length-1], dx=z.x-a.x, up=a.y-z.y;
   const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y), bw=Math.max(...xs)-Math.min(...xs), bh=Math.max(...ys)-Math.min(...ys);
-  if(Math.hypot(dx,up)<0.3*len && len>140 && bw>45 && bh>45){
-    if(ink_<10) return hint('墨不夠了，收集光點補充！');
-    ink_-=10; P.shield=6; sfx.vine(); hint('護身墨圈！6 秒內撞到敵人會把牠彈飛'); return;
-  }
-  { let rev=0, d=0, ref=pts[0].x; for(const p of pts){ const dd=p.x-ref;
-      if(d===1){ if(p.x>ref) ref=p.x; else if(dd<-26){ rev++; d=-1; ref=p.x; } }
-      else if(d===-1){ if(p.x<ref) ref=p.x; else if(dd>26){ rev++; d=1; ref=p.x; } }
-      else if(Math.abs(dd)>26){ d=Math.sign(dd); ref=p.x; } }
-    if(rev>=2 && (z.y-a.y)>60) return lightning(); }
-  if(up>70 && Math.abs(dx)<0.55*up){
-    if(ink_<6) return hint('墨不夠了，收集光點補充！');
-    ink_-=6; P.vy=SUPER; P.onGround=false; P.onVine=false; P.land=0; sfx.sup(); return;
-  }
+  if(Math.hypot(dx,up)<0.3*len && len>140 && bw>45 && bh>45) return 'shield';
+  let rev=0, d=0, ref=pts[0].x; for(const p of pts){ const dd=p.x-ref;
+    if(d===1){ if(p.x>ref) ref=p.x; else if(dd<-26){ rev++; d=-1; ref=p.x; } }
+    else if(d===-1){ if(p.x<ref) ref=p.x; else if(dd>26){ rev++; d=1; ref=p.x; } }
+    else if(Math.abs(dd)>26){ d=Math.sign(dd); ref=p.x; } }
+  if(rev>=2 && (z.y-a.y)>60) return 'bolt';
+  if(up>70 && Math.abs(dx)<0.55*up) return 'super';
+  return 'vine';
+}
+const KIND_LABEL = { vine:'墨藤橋', super:'超級跳', shield:'護身墨圈', bolt:'墨雷', short:'' };
+function cancelStroke(){ if(!stroke) return; lastStroke=stroke.pts; lastMode='cancel'; stroke=null; strokeFade=0.6; hint('這一筆取消了，不扣墨',1500); }
+function endStroke(trimMs=0){
+  if(!stroke) return; if(trimMs && stroke.pts.length>4){ const tEnd=stroke.pts[stroke.pts.length-1].t-trimMs, kept=stroke.pts.filter(q=>q.t<=tEnd); if(kept.length>=3) stroke.pts=kept; }
+  const pts=stroke.pts, mode=stroke.mode; stroke=null; strokeFade=1; lastStroke=pts; lastMode=mode;
+  if(mode==='blade'){ if(pts.length>2) ink_=Math.max(0,ink_-1); return; }
+  const kind=strokeKind(pts);
+  if(kind==='short') return;
+  if(kind==='shield'){ if(ink_<10) return hint('墨不夠了，收集光點補充！'); ink_-=10; P.shield=6; sfx.seal(); hint('護身墨圈！6 秒內撞到敵人會把牠彈飛'); return; }
+  if(kind==='bolt') return lightning();
+  if(kind==='super'){ if(ink_<6) return hint('墨不夠了，收集光點補充！'); ink_-=6; P.vy=SUPER; P.onGround=false; P.onVine=false; P.land=0; sfx.sup(); return; }
   makeVine(pts);
 }
 function makeVine(pts){
@@ -781,7 +788,11 @@ function makeVine(pts){
   g.add(new THREE.Mesh(geo,m));
   const lm=new THREE.MeshBasicMaterial({color:0x3d5a46,transparent:true});
   for(let t=0.08;t<0.95;t+=0.9/Math.max(1,used)){ const p=curve.getPoint(t); const lf=new THREE.Mesh(new THREE.SphereGeometry(0.17,8,4),lm); lf.scale.set(1.6,0.35,0.8); lf.position.set(p.x+0.1,p.y+0.12,(Math.random()-0.5)*0.5); lf.rotation.z=Math.random()*0.8; g.add(lf); }
-  scene.add(g); vines.push({segs,mesh:g,life:10,mats:[m,lm]}); if(vines.length>3) removeVine(vines[0]);
+  geo.setDrawRange(0,0); const lfs=g.children.slice(1); lfs.forEach(l=>l.visible=false);
+  const end=out[out.length-1], sealM=new THREE.MeshBasicMaterial({color:0xc8372d,transparent:true});
+  const seal=new THREE.Mesh(new THREE.PlaneGeometry(0.42,0.42),sealM); seal.position.set(end.x+0.25,end.y+0.3,0.3); seal.rotation.z=0.12; seal.scale.setScalar(0.01); g.add(seal);
+  scene.add(g); vines.push({segs,mesh:g,life:10,mats:[m,lm,sealM],geo,grow:0,lfs,seal}); if(vines.length>3) removeVine(vines[0]);
+  inkPuff(out[0].x,out[0].y,1.4); sfx.seal();
   sfx.vine();
 }
 function removeVine(v){ scene.remove(v.mesh); v.mesh.traverse(o=>o.geometry&&o.geometry.dispose()); v.mats.forEach(m=>m.dispose()); vines=vines.filter(x=>x!==v); }
@@ -798,12 +809,22 @@ function drawOverlay(dt){
     for(let pass=0;pass<2;pass++){
       for(let i=1;i<path.length;i++){ const a=path[i-1], b=path[i], sp=Math.hypot(b.x-a.x,b.y-a.y)/Math.max(8,b.t-a.t);
         const w=Math.max(3,Math.min(16,15-sp*9))*(i<4?i/4:1);
-        const bl = (stroke?stroke.mode:lastMode)==='blade';
-        ictx.strokeStyle = bl ? (pass?'#c8372d':'rgba(22,20,18,.5)') : pass ? (ink_>2?'#161412':'#c8372d') : 'rgba(22,20,18,.18)'; ictx.lineWidth = bl ? (pass?2.5:6) : pass ? w : w+8;
+        const bl = (stroke?stroke.mode:lastMode)==='blade', cx = !stroke && lastMode==='cancel';
+        ictx.strokeStyle = cx ? (pass?'rgba(22,20,18,.25)':'rgba(22,20,18,.06)') : bl ? (pass?'#c8372d':'rgba(22,20,18,.5)') : pass ? (ink_>2?'#161412':'#c8372d') : 'rgba(22,20,18,.18)'; ictx.lineWidth = bl ? (pass?2.5:6) : pass ? w : w+8;
         ictx.beginPath(); ictx.moveTo(a.x,a.y); ictx.lineTo(b.x,b.y); ictx.stroke(); } }
     ictx.restore();
   }
   if(strokeFade>0) strokeFade-=dt*3;
+  if(stroke && stroke.pts.length>2){
+    const tip=stroke.pts[stroke.pts.length-1], k=stroke.mode==='blade'?'blade':strokeKind(stroke.pts);
+    const main = k==='blade' ? '劍' : KIND_LABEL[k];
+    const sub = camOn ? (k==='blade'?'收起手指＝收劍':'收起食指＝落墨・張開手掌＝取消') : (k==='blade'?'放開＝收劍':'放開＝落墨・Esc 取消');
+    if(main){ ictx.save(); ictx.font='700 17px "LXGW WenKai TC",serif'; const w1=ictx.measureText(main).width; ictx.font='13px "LXGW WenKai TC",serif'; const w2=ictx.measureText(sub).width;
+      const bw=Math.max(w1,w2)+20, bx=Math.min(innerWidth-bw-8,tip.x+22), by=Math.max(8,tip.y-58);
+      ictx.fillStyle='rgba(242,234,216,.94)'; ictx.strokeStyle='#161412'; ictx.lineWidth=2; ictx.beginPath(); ictx.roundRect(bx,by,bw,46,[4,12,5,11]); ictx.fill(); ictx.stroke();
+      ictx.fillStyle='#c8372d'; ictx.fillRect(bx-5,by-5,9,9);
+      ictx.fillStyle='#161412'; ictx.font='700 17px "LXGW WenKai TC",serif'; ictx.fillText(main,bx+10,by+20); ictx.font='13px "LXGW WenKai TC",serif'; ictx.fillStyle='#4a4640'; ictx.fillText(sub,bx+10,by+38); ictx.restore(); }
+  }
   if(L && L.bolts) for(const b of L.bolts){ b.t-=dt; if(b.t<=0) continue; let rs=b.seed*1000;
     const rr=()=>{ rs=(rs*9301+49297)%233280; return rs/233280; };
     ictx.save(); ictx.globalAlpha=Math.min(1,b.t*3); ictx.lineJoin='miter';
@@ -864,19 +885,20 @@ function onHands(res){
   vctx.fillStyle='#c8372d'; for(const p of lm){ vctx.beginPath(); vctx.arc(p.x*W,p.y*H,3,0,7); vctx.fill(); }
   const c=classify(lm);
   if(c===gCand) gCount++; else { gCand=c; gCount=1; }
-  const prev=gState; if(gCount>=2) gState=gCand;
+  const prev=gState, drawingNow=(gState==='point'||gState==='blade'); if(gCount>=(drawingNow?3:2)) gState=gCand;
   const palmX=1-(lm[0].x+lm[9].x)/2, clamp=v=>Math.max(0,Math.min(1,v));
   const mapP=(x,y)=>({x:clamp(((1-x)-0.15)/0.7)*innerWidth, y:clamp((y-0.1)/0.7)*innerHeight});
   const follow=t=>{ cursor.x=cursor.vis?cursor.x*0.45+t.x*0.55:t.x; cursor.y=cursor.vis?cursor.y*0.45+t.y*0.55:t.y; cursor.vis=true; };
   if(gState!=='pinch' && gestGrab){ if(gestGrab===true) releaseGrab(); gestGrab=false; }
   if(gState==='point' || gState==='blade'){
     const mode = gState==='point' ? 'ink' : 'blade';
+    if(!gestDrawing) cursor.vis=false; // start the stroke exactly at the fingertip
     follow(mode==='ink' ? mapP(lm[8].x,lm[8].y) : mapP((lm[8].x+lm[12].x)/2,(lm[8].y+lm[12].y)/2));
-    if(gestDrawing && stroke && stroke.mode!==mode){ endStroke(); gestDrawing=false; }
-    if(!gestDrawing){ gestDrawing=true; beginStroke({x:cursor.x,y:cursor.y},mode); if(!stroke) gestDrawing=false; } else addStroke({x:cursor.x,y:cursor.y});
-    gestDir=0; setZones(0); $('gstate').textContent = mode==='ink' ? '食指：揮筆中' : '剪刀手：揮劍中';
+    if(gestDrawing && stroke && stroke.mode!==mode){ cancelStroke(); gestDrawing=false; }
+    if(!gestDrawing){ gestDrawing=true; beginStroke({x:cursor.x,y:cursor.y},mode); if(!stroke) gestDrawing=false; } else if(gCand===gState) addStroke({x:cursor.x,y:cursor.y});
+    gestDir=0; setZones(0); $('gstate').textContent = mode==='ink' ? '揮筆中・收起食指＝落墨' : '揮劍中・收起手指＝收劍';
   } else {
-    if(gestDrawing){ gestDrawing=false; endStroke(); }
+    if(gestDrawing){ gestDrawing=false; if(gState==='open') cancelStroke(); else endStroke(150); }
     if(gState==='pinch'){
       follow(mapP((lm[4].x+lm[8].x)/2,(lm[4].y+lm[8].y)/2));
       if(!gestGrab) gestGrab = tryGrab({x:cursor.x,y:cursor.y}) ? true : 'none';
@@ -886,7 +908,7 @@ function onHands(res){
     }
     cursor.x=palmX*innerWidth; cursor.y=clamp((lm[9].y-0.1)/0.7)*innerHeight; cursor.vis=true;
     gestDir=palmX<0.38?-1:palmX>0.62?1:0; setZones(gestDir);
-    if(gState==='fist' && prev!=='fist') jumpEdge=true;
+    if(gState==='fist' && prev!=='fist' && prev!=='point' && prev!=='blade') jumpEdge=true;
     const now=performance.now(); palmHist.push({t:now,x:palmX}); while(palmHist.length && now-palmHist[0].t>260) palmHist.shift();
     if(gState==='open' && now-lastSwipe>700 && palmHist.length>2){ const dx=palmX-palmHist[0].x; if(Math.abs(dx)>0.22){ requestDash(Math.sign(dx)); lastSwipe=now; palmHist=[]; } }
     $('gstate').textContent=(gState==='fist'?'握拳：跳！':'張開手掌')+(gestDir<0?' ← 左':gestDir>0?' → 右':' · 停');
@@ -971,6 +993,9 @@ function step(dt){
   if(P.x>L.goal.x-0.6 && Math.abs(P.y-L.goal.y)<3) levelClear();
   P.inv=Math.max(0,P.inv-dt); P.shield=Math.max(0,P.shield-dt);
   ink_=Math.min(INK_MAX,ink_+1.2*dt);
+  for(const v of vines) if(v.grow<1){ v.grow=Math.min(1,v.grow+dt*4.5); v.geo.setDrawRange(0,Math.floor(v.geo.index.count*v.grow/3)*3);
+    if(v.grow>=1){ v.lfs.forEach(l=>l.visible=true); const e=v.segs.length?v.segs[v.segs.length-1]:null; inkPuff(v.seal.position.x-0.25,v.seal.position.y-0.3,1.2); } }
+  for(const v of vines) if(v.grow>=1 && v.seal.scale.x<1){ v.seal.scale.setScalar(Math.min(1,v.seal.scale.x+dt*6)); }
   for(const v of [...vines]){ v.life-=dt; if(v.life<2) v.mats.forEach(m=>m.opacity=Math.max(0,v.life/2)); if(v.life<=0) removeVine(v); }
 }
 
