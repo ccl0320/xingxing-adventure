@@ -23,7 +23,7 @@ python3 -m http.server 8000
 |---|---|
 | Open palm, hand on left/right of the camera frame | Run left / right (centre = stop) |
 | Fist | Jump (hand position still steers) |
-| Index finger | Brush: line = ink-vine bridge or ramp · quick upward flick = super jump · circle = ink shield · zig-zag = ink lightning (clears enemies on screen). A label by the brush tip previews what the stroke will become. **Curl the index finger to commit the stroke; open the palm to cancel it** (mouse/touch: release to commit, Esc to cancel) |
+| Index finger | Brush: line = ink-vine bridge or ramp · quick upward flick = super jump · circle = ink shield · zig-zag = ink lightning (clears enemies on screen). Point to aim (hollow ring), **hold still 0.4 s to put the brush down**, then draw; a label by the tip previews the result. **Curl the index finger to commit; open the palm to cancel** (mouse/touch: press to start, release to commit, Esc to cancel). While the brush is out the bunny stops and waits; after a stroke, re-centre your palm to run again |
 | Index + middle finger (scissors) | Sword: slice ropes (drawbridges, hanging cages) and enemies |
 | OK sign (thumb + index pinch) | Grab and carry rocks, stack them as steps |
 | Fast palm swipe | Dash: smash cracked walls, knock enemies away |

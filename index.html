@@ -88,7 +88,7 @@ button.pri{background:var(--ink);color:var(--paper)}
   <div class="rows">
     <div class="g"><b>張開手掌</b>手移到鏡頭畫面左／右側，杏杏往左／右跑；放中間就停下</div>
     <div class="g"><b>握拳</b>跳躍。握拳時手的位置仍決定方向，可以邊跑邊跳</div>
-    <div class="g"><b>伸出食指揮筆</b>（落筆時時間變慢；<b style="display:inline">收起食指＝落墨成形</b>，張開手掌＝取消，筆尖旁會預告這一筆會變成什麼）橫線＝墨藤橋、斜線＝斜坡、由下往上快劃＝超級跳、畫圈＝護身墨圈、之字形閃電＝墨雷劈倒全畫面敵人</div>
+    <div class="g"><b>伸出食指揮筆</b>（伸出食指先瞄準，<b style="display:inline">停住 0.4 秒＝落筆</b>；<b style="display:inline">收起食指＝落墨成形</b>，張開手掌＝取消。拿筆時杏杏會停下等你，時間也會變慢）橫線＝墨藤橋、斜線＝斜坡、由下往上快劃＝超級跳、畫圈＝護身墨圈、之字形閃電＝墨雷劈倒全畫面敵人</div>
     <div class="g"><b>剪刀手揮劍</b>比出食指＋中指，劃過繩子就斬斷：放下吊橋、打落關著光點的吊籠；劃過敵人直接斬倒</div>
     <div class="g"><b>OK 手勢抓石</b>拇指食指捏合、其他手指張開，就能抓起石塊搬到別處，疊起來當墊腳石</div>
     <div class="g"><b>手掌快速一揮</b>往左或右用力一揮＝衝刺，撞碎有裂痕的岩牆、撞飛敵人</div>
@@ -379,6 +379,7 @@ const sfx = {
   hurt:()=>beep(196,0.3,'sawtooth',0.07,98), stomp:()=>beep(160,0.15,'square',0.08,70),
   vine:()=>beep(523,0.3,'triangle',0.08,784), bounce:()=>beep(262,0.3,'sine',0.14,659),
   win:()=>[523,587,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.24,'triangle',0.12),i*140)),
+  pen:()=>beep(880,0.06,'triangle',0.08,660),
   seal:()=>{ beep(140,0.12,'square',0.09,90); setTimeout(()=>beep(620,0.18,'triangle',0.07,880),60); },
   dash:()=>beep(700,0.16,'sawtooth',0.06,180), slash:()=>beep(1300,0.08,'triangle',0.06,500), cut:()=>beep(320,0.14,'square',0.07,110),
   grab:()=>beep(330,0.08,'sine',0.09,520), crash:()=>beep(150,0.3,'square',0.1,45), thunder:()=>{ beep(95,0.6,'sawtooth',0.16,38); beep(1500,0.1,'square',0.05,300); },
@@ -832,7 +833,13 @@ function drawOverlay(dt){
     for(const [col,w] of [['rgba(22,20,18,.85)',9],['#c8372d',2.5]]){ ictx.strokeStyle=col; ictx.lineWidth=w; ictx.beginPath(); pts.forEach(([x,y],i)=>i?ictx.lineTo(x,y):ictx.moveTo(x,y)); ictx.stroke(); }
     ictx.restore(); }
   if(L && L.bolts) L.bolts=L.bolts.filter(b=>b.t>0);
-  if(camOn && cursor.vis){
+  if(camOn && cursor.vis && aim && gState==='point'){
+    ictx.save(); ictx.lineWidth=3; ictx.strokeStyle='#161412'; ictx.beginPath(); ictx.arc(cursor.x,cursor.y,18,0,Math.PI*2); ictx.stroke();
+    ictx.strokeStyle='#c8372d'; ictx.lineWidth=5; ictx.beginPath(); ictx.arc(cursor.x,cursor.y,18,-Math.PI/2,-Math.PI/2+Math.PI*2*(aim.p||0)); ictx.stroke();
+    ictx.fillStyle='rgba(242,234,216,.92)'; ictx.font='14px "LXGW WenKai TC",serif'; const t='停住手指＝落筆', w=ictx.measureText(t).width+16;
+    ictx.fillRect(cursor.x+26,cursor.y-12,w,24); ictx.strokeStyle='#161412'; ictx.lineWidth=1.5; ictx.strokeRect(cursor.x+26,cursor.y-12,w,24);
+    ictx.fillStyle='#161412'; ictx.fillText(t,cursor.x+34,cursor.y+5); ictx.restore();
+  } else if(camOn && cursor.vis){
     ictx.beginPath(); ictx.arc(cursor.x,cursor.y,gestDrawing?9:15,0,Math.PI*2);
     ictx.fillStyle = gState==='blade' ? '#c8372d' : gState==='pinch' ? (grab?'#c98a2e':'rgba(201,138,46,.5)') : gestDrawing ? '#161412' : (gState==='fist' ? 'rgba(200,55,45,.85)' : 'rgba(242,234,216,.7)'); ictx.fill();
     ictx.lineWidth=3; ictx.strokeStyle='#161412'; ictx.stroke();
@@ -840,6 +847,7 @@ function drawOverlay(dt){
 }
 
 // ---------- hand gestures (MediaPipe Hands) ----------
+const AIM_MS=400; let aim=null, steerLock=false, openSince=0;
 let camOn=false, hands=null, busy=false, gState='none', gCand='none', gCount=0, gestDrawing=false, lostFrames=0, gestGrab=false, palmHist=[], lastSwipe=0;
 const cursor={x:0,y:0,vis:false};
 const vid=$('vid'), vcv=$('vcv'), vctx=vcv.getContext('2d');
@@ -880,7 +888,7 @@ function classify(lm){
 function onHands(res){
   const W=vcv.width=vid.videoWidth||320, H=vcv.height=vid.videoHeight||240; vctx.clearRect(0,0,W,H);
   const lm=res.multiHandLandmarks&&res.multiHandLandmarks[0];
-  if(!lm){ if(++lostFrames>6){ gState='none'; gestDir=0; cursor.vis=false; if(gestDrawing){ gestDrawing=false; endStroke(); } if(gestGrab){ if(gestGrab===true) releaseGrab(); gestGrab=false; } $('gstate').textContent='看不到手'; setZones(0);} return; }
+  if(!lm){ if(++lostFrames>6){ aim=null; gState='none'; gestDir=0; cursor.vis=false; if(gestDrawing){ gestDrawing=false; endStroke(); } if(gestGrab){ if(gestGrab===true) releaseGrab(); gestGrab=false; } $('gstate').textContent='看不到手'; setZones(0);} return; }
   lostFrames=0;
   vctx.fillStyle='#c8372d'; for(const p of lm){ vctx.beginPath(); vctx.arc(p.x*W,p.y*H,3,0,7); vctx.fill(); }
   const c=classify(lm);
@@ -892,12 +900,21 @@ function onHands(res){
   if(gState!=='pinch' && gestGrab){ if(gestGrab===true) releaseGrab(); gestGrab=false; }
   if(gState==='point' || gState==='blade'){
     const mode = gState==='point' ? 'ink' : 'blade';
-    if(!gestDrawing) cursor.vis=false; // start the stroke exactly at the fingertip
-    follow(mode==='ink' ? mapP(lm[8].x,lm[8].y) : mapP((lm[8].x+lm[12].x)/2,(lm[8].y+lm[12].y)/2));
+    const tip = mode==='ink' ? mapP(lm[8].x,lm[8].y) : mapP((lm[8].x+lm[12].x)/2,(lm[8].y+lm[12].y)/2);
+    if(!gestDrawing && !aim) cursor.vis=false; // jump straight to the fingertip, no slide from the palm
+    follow(tip); gestDir=0; setZones(0); steerLock=true;
     if(gestDrawing && stroke && stroke.mode!==mode){ cancelStroke(); gestDrawing=false; }
+    if(!gestDrawing && mode==='ink'){ // aiming: hold the fingertip still to put the brush down
+      const now=performance.now();
+      if(!aim || Math.hypot(cursor.x-aim.x,cursor.y-aim.y)>24) aim={x:cursor.x,y:cursor.y,t:now};
+      aim.p=Math.min(1,(now-aim.t)/AIM_MS);
+      if(aim.p>=1 && gCand===gState){ beginStroke({x:cursor.x,y:cursor.y},'ink'); if(stroke){ gestDrawing=true; sfx.pen(); } aim=null; }
+      $('gstate').textContent='瞄準中・停住手指＝落筆'; return;
+    }
     if(!gestDrawing){ gestDrawing=true; beginStroke({x:cursor.x,y:cursor.y},mode); if(!stroke) gestDrawing=false; } else if(gCand===gState) addStroke({x:cursor.x,y:cursor.y});
-    gestDir=0; setZones(0); $('gstate').textContent = mode==='ink' ? '揮筆中・收起食指＝落墨' : '揮劍中・收起手指＝收劍';
+    $('gstate').textContent = mode==='ink' ? '揮筆中・收起食指＝落墨' : '揮劍中・收起手指＝收劍';
   } else {
+    aim=null;
     if(gestDrawing){ gestDrawing=false; if(gState==='open') cancelStroke(); else endStroke(150); }
     if(gState==='pinch'){
       follow(mapP((lm[4].x+lm[8].x)/2,(lm[4].y+lm[8].y)/2));
@@ -907,11 +924,15 @@ function onHands(res){
       return;
     }
     cursor.x=palmX*innerWidth; cursor.y=clamp((lm[9].y-0.1)/0.7)*innerHeight; cursor.vis=true;
-    gestDir=palmX<0.38?-1:palmX>0.62?1:0; setZones(gestDir);
+    gestDir=palmX<0.38?-1:palmX>0.62?1:0;
+    if(gState==='open'){ if(!openSince) openSince=performance.now(); } else openSince=0;
+    if(steerLock && (gestDir===0 || (openSince && performance.now()-openSince>700))) steerLock=false;
+    if(steerLock) gestDir=0;
+    setZones(gestDir);
     if(gState==='fist' && prev!=='fist' && prev!=='point' && prev!=='blade') jumpEdge=true;
     const now=performance.now(); palmHist.push({t:now,x:palmX}); while(palmHist.length && now-palmHist[0].t>260) palmHist.shift();
     if(gState==='open' && now-lastSwipe>700 && palmHist.length>2){ const dx=palmX-palmHist[0].x; if(Math.abs(dx)>0.22){ requestDash(Math.sign(dx)); lastSwipe=now; palmHist=[]; } }
-    $('gstate').textContent=(gState==='fist'?'握拳：跳！':'張開手掌')+(gestDir<0?' ← 左':gestDir>0?' → 右':' · 停');
+    $('gstate').textContent=(gState==='fist'?'握拳：跳！':'張開手掌')+(steerLock?' · 手回到中間再出發':gestDir<0?' ← 左':gestDir>0?' → 右':' · 停');
   }
 }
 function setZones(d){ const z=$('zones').children; z[0].classList.toggle('on',d<0); z[1].classList.toggle('on',d>0); }
@@ -944,11 +965,12 @@ function updatePlatforms(dt){
 function step(dt){
   levelTime += dt;
   updatePlatforms(dt);
-  const dir=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0) || touchDir || gestDir;
+  const penOut = !!stroke || !!aim || !!grab;
+  const dir = penOut ? 0 : ((keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0) || touchDir || gestDir);
   P.dashCd=Math.max(0,(P.dashCd||0)-dt);
   if(dashReq){ dashReq=0; if(P.dashCd<=0){ if(ink_>=2){ P.dash=0.24; P.dashDir=dashDirReq; P.face=dashDirReq; P.dashCd=0.75; ink_-=2; sfx.dash(); } else hint('墨不夠了，收集光點補充！',1500); } }
   if(dir) P.face=dir;
-  const target=dir*SPEED, acc=P.onGround?(theme.slippery?7:32):16;
+  const target=dir*SPEED, acc=penOut?(P.onGround?60:20):P.onGround?(theme.slippery?7:32):16;
   P.vx+=Math.max(-acc*dt,Math.min(acc*dt,target-P.vx));
   if(jumpEdge){ P.jbuf=0.15; jumpEdge=false; }
   P.jbuf-=dt; P.coyote=P.onGround?0.1:P.coyote-dt;
@@ -1005,7 +1027,7 @@ function frame(now){
   requestAnimationFrame(frame);
   const rdt=Math.min(0.05,(now-last)/1000); last=now;
   if(!world){ renderer.render(scene,camera); return; }
-  slow+=((stroke?0.3:1)-slow)*Math.min(1,rdt*10);
+  slow+=((stroke||aim?0.3:1)-slow)*Math.min(1,rdt*10);
   const dt=rdt*slow;
   if(running && !paused) step(dt);
   hero.position.set(P.x,P.y,0);
